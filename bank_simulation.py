@@ -1,7 +1,7 @@
 from bank_model import RandomGenerator
 from bank_model import generate_customers
 from bank_model import choose_queue
-
+import matplotlib.pyplot as plt
 
 class Server:
 
@@ -494,6 +494,272 @@ def compare_extra_employees(number_of_customers):
                 round(average_waiting_time, 2)
             )
 
+def plot_graphs(results, servers, number_of_customers):
+
+    # 1. Average Waiting Time by Queue
+    queue_types = [
+        "Drive-in Teller",
+        "Inside Teller",
+        "Customer Service"
+    ]
+
+    average_waiting = []
+
+    for queue_type in queue_types:
+
+        queue_customers = [
+            customer for customer in results
+            if customer["server_type"] == queue_type
+        ]
+
+        if queue_customers:
+            average = sum(
+                customer["waiting_time"]
+                for customer in queue_customers
+            ) / len(queue_customers)
+        else:
+            average = 0
+
+        average_waiting.append(average)
+
+    plt.figure(figsize=(8, 5))
+    bars = plt.bar(queue_types, average_waiting)
+
+    plt.title("Average Waiting Time by Queue")
+    plt.xlabel("Queue")
+    plt.ylabel("Average Waiting Time (minutes)")
+    plt.xticks(rotation=15)
+
+    for i, bar in enumerate(bars):
+        if average_waiting[i] == 0:
+            label = "No customers"
+        else:
+            label = round(average_waiting[i], 2)
+
+        plt.text(
+            bar.get_x() + bar.get_width() / 2,
+            bar.get_height(),
+            str(label),
+            ha="center",
+            va="bottom"
+        )
+
+    plt.tight_layout()
+
+
+    # 2. Theoretical vs Experimental Averages
+    teller_customers = [
+        customer for customer in results
+        if customer["service_type"] == "Deposit/Withdraw"
+    ]
+
+    account_customers = [
+        customer for customer in results
+        if customer["service_type"] == "Account Service"
+    ]
+
+    if teller_customers:
+        teller_experimental = sum(
+            customer["service_time"]
+            for customer in teller_customers
+        ) / len(teller_customers)
+    else:
+        teller_experimental = 0
+
+    if account_customers:
+        account_experimental = sum(
+            customer["service_time"]
+            for customer in account_customers
+        ) / len(account_customers)
+    else:
+        account_experimental = 0
+
+    if len(results) > 1:
+        interarrival_experimental = sum(
+            customer["interarrival"]
+            for customer in results[1:]
+        ) / (len(results) - 1)
+    else:
+        interarrival_experimental = 0
+
+    categories = [
+        "Interarrival",
+        "Teller Service",
+        "Customer Service"
+    ]
+
+    theoretical = [1.8, 3.3, 6.2]
+
+    experimental = [
+        interarrival_experimental,
+        teller_experimental,
+        account_experimental
+    ]
+
+    x = range(len(categories))
+    width = 0.35
+
+    plt.figure(figsize=(8, 5))
+
+    plt.bar(
+        [i - width / 2 for i in x],
+        theoretical,
+        width,
+        label="Theoretical"
+    )
+
+    plt.bar(
+        [i + width / 2 for i in x],
+        experimental,
+        width,
+        label="Experimental"
+    )
+
+    plt.title("Theoretical vs Experimental Averages")
+    plt.xlabel("Category")
+    plt.ylabel("Average Time (minutes)")
+    plt.xticks(list(x), categories)
+    plt.legend()
+    plt.tight_layout()
+
+
+    # 3. Employee Busy vs Idle Time
+    simulation_time = max(
+        customer["end_time"] for customer in results
+    )
+
+    employee_names = []
+    busy_times = []
+    idle_times = []
+
+    for server in servers:
+
+        employee_names.append(server.name)
+        busy_times.append(server.busy_time)
+
+        idle_time = simulation_time - server.busy_time
+        idle_times.append(idle_time)
+
+    x = range(len(employee_names))
+    width = 0.35
+
+    plt.figure(figsize=(9, 5))
+
+    plt.bar(
+        [i - width / 2 for i in x],
+        busy_times,
+        width,
+        label="Busy Time"
+    )
+
+    plt.bar(
+        [i + width / 2 for i in x],
+        idle_times,
+        width,
+        label="Idle Time"
+    )
+
+    plt.title("Employee Busy vs Idle Time")
+    plt.xlabel("Employee")
+    plt.ylabel("Time (minutes)")
+    plt.xticks(list(x), employee_names, rotation=15)
+    plt.legend()
+    plt.tight_layout()
+
+
+    # 4. Extra Employee Experiment
+    experiment_names = [
+        "Original Bank",
+        "Extra Drive-in",
+        "Extra Inside",
+        "Extra Customer Service"
+    ]
+
+    extra_options = [
+        None,
+        "drive-in",
+        "inside",
+        "customer service"
+    ]
+
+    experiment_averages = []
+
+    for extra_employee in extra_options:
+
+        experiment_results, experiment_servers = run_simulation(
+            number_of_customers,
+            extra_employee
+        )
+
+        if experiment_results:
+            total_waiting = sum(
+                customer["waiting_time"]
+                for customer in experiment_results
+            )
+
+            average_waiting = (
+                total_waiting / len(experiment_results)
+            )
+        else:
+            average_waiting = 0
+
+        experiment_averages.append(average_waiting)
+
+    plt.figure(figsize=(9, 5))
+
+    bars = plt.bar(
+        experiment_names,
+        experiment_averages
+    )
+
+    plt.title("Extra Employee Experiment")
+    plt.xlabel("Experiment")
+    plt.ylabel("Overall Average Waiting Time (minutes)")
+    plt.xticks(rotation=15)
+
+    for bar in bars:
+        plt.text(
+            bar.get_x() + bar.get_width() / 2,
+            bar.get_height(),
+            str(round(bar.get_height(), 2)),
+            ha="center",
+            va="bottom"
+        )
+
+    plt.tight_layout()
+
+
+    # 5. Waiting Time per Customer
+    customer_ids = [
+        customer["id"] for customer in results
+    ]
+
+    waiting_times = [
+        customer["waiting_time"] for customer in results
+    ]
+
+    plt.figure(figsize=(8, 5))
+
+    bars = plt.bar(customer_ids, waiting_times)
+
+    plt.title("Waiting Time per Customer")
+    plt.xlabel("Customer ID")
+    plt.ylabel("Waiting Time (minutes)")
+    plt.xticks(customer_ids)
+
+    for bar in bars:
+        plt.text(
+            bar.get_x() + bar.get_width() / 2,
+            bar.get_height(),
+            str(int(bar.get_height())),
+            ha="center",
+            va="bottom"
+        )
+
+    plt.tight_layout()
+
+    # Display all graphs
+    plt.show()
 
 if __name__ == "__main__":
 
@@ -522,3 +788,5 @@ if __name__ == "__main__":
     calculate_statistics(results, servers)
 
     compare_extra_employees(number_of_customers)
+
+    plot_graphs(results, servers, number_of_customers)
